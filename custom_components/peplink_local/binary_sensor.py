@@ -181,6 +181,25 @@ async def async_setup_entry(
         if ap_data.get("is_local_ap"):
             entities.append(ApRadioOnlineBinarySensor(coordinator, ap_id))
 
+    # Add cellular binary sensors for WAN connections with a cellular sub-object
+    for connection in wan_connections:
+        wan_id = connection.get("id", "")
+        if not wan_id:
+            continue
+        cellular = connection.get("cellular")
+        if not cellular:
+            continue
+        wan_id = str(wan_id)
+        cellular_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{coordinator.config_entry.entry_id}_wan{wan_id}")},
+            manufacturer="Peplink",
+            model="WAN Connection",
+            name=f"{coordinator.device_name or 'Peplink'} WAN{wan_id}",
+            via_device=(DOMAIN, coordinator.config_entry.entry_id),
+        )
+        entities.append(CellularRoamingBinarySensor(coordinator, wan_id, cellular_device_info))
+        entities.append(CellularCABinarySensor(coordinator, wan_id, cellular_device_info))
+
     # Add port link binary sensors for LAN and WAN physical ports
     router_device = DeviceInfo(identifiers={(DOMAIN, coordinator.config_entry.entry_id)})
     for port_type, data_key in (("lan", "port_lan"), ("wan", "port_wan")):
@@ -463,3 +482,60 @@ class PortLinkBinarySensor(CoordinatorEntity, BinarySensorEntity):
     @property
     def available(self) -> bool:
         return self.coordinator.last_update_success and bool(self._port_data())
+
+
+class _CellularBinarySensorBase(CoordinatorEntity, BinarySensorEntity):
+    """Shared base for cellular WAN binary sensors."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, wan_id: str, device_info: DeviceInfo) -> None:
+        super().__init__(coordinator)
+        self._wan_id = wan_id
+        self._attr_device_info = device_info
+
+    def _cellular_data(self) -> dict:
+        for conn in self.coordinator.data.get("wan_status", {}).get("connection", []):
+            if str(conn.get("id", "")) == self._wan_id:
+                return conn.get("cellular", {})
+        return {}
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success and bool(self._cellular_data())
+
+
+class CellularRoamingBinarySensor(_CellularBinarySensorBase):
+    """Binary sensor indicating whether the cellular WAN is roaming."""
+
+    _attr_name = "Roaming"
+    _attr_icon = "mdi:airplane"
+
+    def __init__(self, coordinator, wan_id: str, device_info: DeviceInfo) -> None:
+        super().__init__(coordinator, wan_id, device_info)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_wan{wan_id}_roaming"
+
+    @property
+    def is_on(self) -> bool | None:
+        cellular = self._cellular_data()
+        if not cellular:
+            return None
+        return cellular.get("roamingStatus", {}).get("code") == 2
+
+
+class CellularCABinarySensor(_CellularBinarySensorBase):
+    """Binary sensor indicating whether carrier aggregation is active on a cellular WAN."""
+
+    _attr_name = "Carrier Aggregation"
+    _attr_icon = "mdi:layers-plus"
+
+    def __init__(self, coordinator, wan_id: str, device_info: DeviceInfo) -> None:
+        super().__init__(coordinator, wan_id, device_info)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_wan{wan_id}_carrier_aggregation"
+
+    @property
+    def is_on(self) -> bool | None:
+        cellular = self._cellular_data()
+        if not cellular:
+            return None
+        return cellular.get("carrierAggregation", False)

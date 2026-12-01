@@ -513,7 +513,7 @@ POST /api/config.wan.connection.priority
 }
 ```
 
-Priority values: `1` = Priority 1 (Highest), `2` = Priority 2, `3` = Priority 3, `0` = Disabled.
+Priority values: `1` = Priority 1 (Highest), `2` = Priority 2, `3` = Priority 3, `4` = Priority 4 (observed on a Synergy-attached WAN; not covered by the official docs), `0` = Disabled.
 
 Note: the identifier field is `connId` (not `id`) for this endpoint.
 

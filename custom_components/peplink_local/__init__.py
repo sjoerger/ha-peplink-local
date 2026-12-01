@@ -178,6 +178,15 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._pepvpn_prev_bytes: dict = {}  # {peer_id: {conn_id: {rx, tx}}}
         self._pepvpn_prev_time: float | None = None
 
+    @property
+    def is_adapter(self) -> bool:
+        """Return True if this device is a Peplink cellular adapter (not a router)."""
+        if self.product_code:
+            return self.product_code.startswith("ADP-")
+        if self.model:
+            return "Adapter" in self.model
+        return False
+
     async def _async_update_data(self) -> dict[str, Any]:
         """Update data via API."""
         try:

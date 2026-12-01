@@ -72,7 +72,7 @@ This custom integration allows you to monitor and track your Peplink router from
   - Virtual "SpeedFusion Connect" parent device groups all SFC peers under the router
 - **WAN Interface Controls**:
   - Each WAN interface has a switch to enable/disable the connection
-  - Each WAN interface has a priority select: Priority 1 (Highest), Priority 2, Priority 3, or Disabled — controls routing/failover order
+  - Each WAN interface has a priority select: Priority 1 (Highest), Priority 2, Priority 3, Priority 4, or Disabled — controls routing/failover order
 - **Router Support Controls** (diagnostic switches, shown only when supported by firmware):
   - Watchdog — enable/disable the router watchdog
   - DPI Support — enable/disable the Deep Packet Inspection engine
