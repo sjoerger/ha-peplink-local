@@ -46,31 +46,54 @@ async def async_setup_entry(
     async_add_entities(entities, True)
 
     entity_reg = er.async_get(hass)
-    prefix = f"{coordinator.host}_client_"
-    wifi_prefix = f"{coordinator.host}_wifi_client_"
     gps_uid = f"{coordinator.host}_gps"
-    gps_enabled = bool(coordinator.data.get("location_info", {}).get("gps", False))
 
-    pre_existing = list(er.async_entries_for_config_entry(entity_reg, entry.entry_id))
+    # NOTE: ScannerEntity.unique_id is the client's MAC address, so the
+    # _attr_unique_id set on the tracker classes is never what is stored in the
+    # entity registry. Registry entries must therefore be matched by MAC.
+
+    def _norm_mac(mac: Optional[str]) -> str:
+        return (mac or "").replace(":", "").replace("-", "").lower()
+
+    # ── Prune: only trackers for clients that are online right now are kept ──
+    # Offline clients (and orphans left behind by MAC rotation or older
+    # versions) are removed from the registry; they are re-created when the
+    # client comes back online. Entries the user disabled are left alone.
+    wifi_clients = coordinator.data.get("wifi_clients", {})
+    eth_clients = coordinator.data.get("clients", {}).get("client", [])
+    online_macs = {
+        _norm_mac(c.get("mac") or mac)
+        for mac, c in wifi_clients.items()
+        if c.get("is_assoc", False)
+    } | {
+        _norm_mac(c.get("mac"))
+        for c in eth_clients
+        if c.get("active", False)
+    }
+    online_macs.discard("")
+
+    for e in list(er.async_entries_for_config_entry(entity_reg, entry.entry_id)):
+        if e.domain != "device_tracker" or e.unique_id == gps_uid:
+            continue
+        if e.disabled_by == er.RegistryEntryDisabler.USER:
+            continue
+        if _norm_mac(e.unique_id) in online_macs:
+            continue
+        _LOGGER.debug("Pruning offline/stale device tracker: %s", e.entity_id)
+        entity_reg.async_remove(e.entity_id)
 
     # ── Wi-Fi client trackers (extap.client → SSID devices) ──────────────────
-    # These are keyed by client_name (for MAC rotation) and link to the VAP
-    # device the client is currently associated with.
-
     wifi_known_names: set[str] = set()
-    wifi_known_uids: set[str] = set()
-
-    def _wifi_client_uid(name: str) -> str:
-        return f"{coordinator.host}_wifi_client_{name}"
 
     def _add_wifi_clients(clients_data: dict) -> None:
         new_entities = []
         for mac, client in clients_data.items():
+            if not client.get("is_assoc", False):
+                continue
             name = client.get("client_name") or mac
             if not name or name in wifi_known_names:
                 continue
             wifi_known_names.add(name)
-            wifi_known_uids.add(_wifi_client_uid(name))
             _LOGGER.debug("Creating Wi-Fi tracker for client: %s (%s)", name, mac)
             new_entities.append(
                 PeplinkWifiClientTracker(coordinator, entry.entry_id, name, mac)
@@ -78,129 +101,37 @@ async def async_setup_entry(
         if new_entities:
             async_add_entities(new_entities)
 
-    current_wifi_clients = coordinator.data.get("wifi_clients", {})
-    wifi_current_names = {
-        (v.get("client_name") or k) for k, v in current_wifi_clients.items()
-    }
-
-    # Restore long-term offline Wi-Fi clients from the entity registry.
-    # Skip MAC-formatted original_names: those are legacy entities from before
-    # client_name was available. If a name-keyed entity now exists for the same
-    # device, restoring the MAC entity would create a permanent orphan that
-    # never appears in wifi_current_names and is thus never cleaned up.
-    wifi_offline_names = {
-        e.original_name
-        for e in pre_existing
-        if e.domain == "device_tracker"
-        and e.unique_id.startswith(wifi_prefix)
-        and e.original_name
-        and ":" not in e.original_name
-        and e.original_name not in wifi_current_names
-    }
-
-    _add_wifi_clients(current_wifi_clients)
-    if wifi_offline_names:
-        _LOGGER.debug("Restoring %d offline Wi-Fi client trackers", len(wifi_offline_names))
-        _add_wifi_clients({n: {"client_name": n} for n in wifi_offline_names})
-
-    # Remove stale Wi-Fi tracker entries no longer seen.
-    wifi_to_remove = [
-        e.entity_id
-        for e in pre_existing
-        if e.domain == "device_tracker"
-        and e.unique_id.startswith(wifi_prefix)
-        and e.unique_id not in wifi_known_uids
-    ]
-    for entity_id in wifi_to_remove:
-        _LOGGER.debug("Removing stale Wi-Fi tracker: %s", entity_id)
-        entity_reg.async_remove(entity_id)
+    _add_wifi_clients(wifi_clients)
 
     # ── Ethernet client trackers (status.client → main router device) ─────────
     # Wi-Fi clients are excluded here to avoid creating duplicate trackers.
 
     known_names: set[str] = set()
-    known_uids: set[str] = set()
-
-    def _client_uid(name: str) -> str:
-        return f"{coordinator.host}_client_{name}"
 
     def _add_clients(clients: list[dict]) -> None:
         new_entities = []
         for client in clients:
+            if not client.get("active", False):
+                continue
             mac = client.get("mac")
             name = client.get("name") or mac
-            if not name:
+            if not name or name in known_names or name in wifi_known_names:
                 continue
-            if name in known_names:
-                _LOGGER.debug("Skipping duplicate client name %s", name)
-                continue
-            if name in wifi_known_names:
-                continue  # Already tracked as a Wi-Fi client
             known_names.add(name)
-            known_uids.add(_client_uid(name))
-            _LOGGER.debug(
-                "Creating device tracker for client: %s (%s)",
-                name, mac or "offline",
-            )
+            _LOGGER.debug("Creating device tracker for client: %s (%s)", name, mac)
             new_entities.append(
                 PeplinkClientTracker(coordinator, entry.entry_id, name, mac)
             )
         if new_entities:
             async_add_entities(new_entities)
 
-    current_clients = coordinator.data.get("clients", {}).get("client", [])
-    current_names = {
-        (c.get("name") or c.get("mac"))
-        for c in current_clients
-        if c.get("name") or c.get("mac")
-    }
+    _add_clients(eth_clients)
 
-    # Collect offline ethernet-only names from the registry (exclude Wi-Fi names).
-    offline_names = {
-        e.original_name
-        for e in pre_existing
-        if e.domain == "device_tracker"
-        and e.unique_id.startswith(prefix)
-        and e.original_name
-        and e.original_name not in current_names
-        and e.original_name not in wifi_known_names
-        and ":" not in e.unique_id[len(prefix):]
-    }
-
-    # Remove legacy MAC-format entries before registering name-format ones.
-    for e in pre_existing:
-        if (e.domain == "device_tracker"
-                and e.unique_id.startswith(prefix)
-                and ":" in e.unique_id[len(prefix):]):
-            _LOGGER.debug("Removing legacy MAC-format tracker: %s", e.entity_id)
-            entity_reg.async_remove(e.entity_id)
-
-    _add_clients(current_clients)
-
-    if offline_names:
-        _LOGGER.debug("Restoring %d offline client trackers", len(offline_names))
-        _add_clients([{"name": n, "mac": None} for n in offline_names])
-
-    # Remove stale ethernet trackers (scoped to the ethernet prefix only so
-    # Wi-Fi trackers are not accidentally pruned).
-    to_remove = [
-        e.entity_id
-        for e in pre_existing
-        if e.domain == "device_tracker"
-        and not (gps_enabled and e.unique_id == gps_uid)
-        and e.unique_id.startswith(prefix)
-        and e.unique_id not in known_uids
-        and ":" not in e.unique_id[len(prefix):]
-    ]
-    for entity_id in to_remove:
-        _LOGGER.debug("Removing stale device tracker from registry: %s", entity_id)
-        entity_reg.async_remove(entity_id)
-
-    # Dynamically add new clients discovered on subsequent coordinator updates.
+    # Dynamically add clients that come online on subsequent coordinator updates.
     @callback
     def _handle_coordinator_update() -> None:
-        _add_clients(coordinator.data.get("clients", {}).get("client", []))
         _add_wifi_clients(coordinator.data.get("wifi_clients", {}))
+        _add_clients(coordinator.data.get("clients", {}).get("client", []))
 
     entry.async_on_unload(coordinator.async_add_listener(_handle_coordinator_update))
 

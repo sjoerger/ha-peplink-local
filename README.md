@@ -60,8 +60,8 @@ This custom integration allows you to monitor and track your Peplink router from
     - Security sensor (diagnostic)
 - **Device Tracking**: Tracks client devices connected to your Peplink router
   - This fork differs from the [original integration](https://github.com/weirded/ha-peplink-local) in that clients are detected as home/not_home in Home Assistant
-  - Entities are keyed by device **name** (DHCP hostname), not MAC address — MAC rotation (common on Apple Watch and iPhone) is handled transparently without creating duplicate entities
-  - Devices that go offline are shown as `not_home` rather than disappearing; they reappear as `home` when they reconnect
+  - Trackers are created only for clients that are online. Clients are matched by MAC address, so a device that rotates its MAC (common on Apple Watch and iPhone) appears as a new tracker the next time it connects
+  - A client that goes offline while Home Assistant is running shows as `not_home`; its tracker is removed on the next restart or integration reload and re-created when the client is online again. Trackers you disabled yourself are kept
   - New devices are automatically detected during polling without requiring a restart
   - **Wi-Fi clients** appear under their associated SSID device with additional attributes: RSSI, frequency, Wi-Fi mode, Wi-Fi generation, and SSID name
   - **Ethernet clients** appear under the main router device
