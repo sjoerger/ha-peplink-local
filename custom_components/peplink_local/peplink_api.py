@@ -1024,16 +1024,21 @@ class PeplinkAPI:
         return response.get("stat") == "ok"
 
     async def get_experimental_config(self) -> dict[str, Any]:
-        """Return experimental feature flags (DPI, BSSID Steering, Starlink gRPC proxy)."""
+        """Return experimental feature flags (DPI, BSSID Steering, Starlink proxy, adapter features)."""
         response = await self._make_api_request("config.experimental", public_api=False)
         if response.get("stat") != "ok":
             return {}
         resp = response.get("response", {})
-        return {
+        result: dict[str, Any] = {
             "dpi": resp.get("dpi", {}),
             "bssidSteering": resp.get("bssidSteering", {}),
             "starlinkApiProxy": resp.get("starlinkApiProxy", {}),
         }
+        # Adapter-specific keys — only included when the device returns them
+        for key in ("cellularTXBoost", "breakoutManagement", "wifiMonitor", "pciComplianceMode"):
+            if key in resp:
+                result[key] = resp[key]
+        return result
 
     async def set_dpi_enabled(self, enable: bool) -> bool:
         """Enable or disable the DPI engine."""
@@ -1062,6 +1067,46 @@ class PeplinkAPI:
             method="POST",
             public_api=False,
             data={"starlinkApiProxy": {"enable": enable}},
+        )
+        return response.get("stat") == "ok"
+
+    async def set_cellular_tx_boost_enabled(self, enable: bool) -> bool:
+        """Enable or disable cellular TX boost (adapter-only)."""
+        response = await self._make_api_request(
+            "config.experimental",
+            method="POST",
+            public_api=False,
+            data={"cellularTXBoost": {"enable": enable}},
+        )
+        return response.get("stat") == "ok"
+
+    async def set_breakout_management_enabled(self, enable: bool) -> bool:
+        """Enable or disable breakout management (adapter-only)."""
+        response = await self._make_api_request(
+            "config.experimental",
+            method="POST",
+            public_api=False,
+            data={"breakoutManagement": {"enable": enable}},
+        )
+        return response.get("stat") == "ok"
+
+    async def set_wifi_monitor_enabled(self, enable: bool) -> bool:
+        """Enable or disable Wi-Fi monitor mode (adapter-only)."""
+        response = await self._make_api_request(
+            "config.experimental",
+            method="POST",
+            public_api=False,
+            data={"wifiMonitor": {"enable": enable}},
+        )
+        return response.get("stat") == "ok"
+
+    async def set_pci_compliance_mode_enabled(self, enable: bool) -> bool:
+        """Enable or disable PCI compliance mode (adapter-only)."""
+        response = await self._make_api_request(
+            "config.experimental",
+            method="POST",
+            public_api=False,
+            data={"pciComplianceMode": {"enable": enable}},
         )
         return response.get("stat") == "ok"
 

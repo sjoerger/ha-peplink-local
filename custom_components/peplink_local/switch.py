@@ -76,6 +76,14 @@ async def async_setup_entry(
         entities.append(BssidSteeringSwitch(coordinator, router_device))
     if "starlinkApiProxy" in experimental:
         entities.append(StarlinkProxySwitch(coordinator, router_device))
+    if "cellularTXBoost" in experimental:
+        entities.append(CellularTxBoostSwitch(coordinator, router_device))
+    if experimental.get("breakoutManagement", {}).get("support"):
+        entities.append(BreakoutManagementSwitch(coordinator, router_device))
+    if experimental.get("wifiMonitor", {}).get("support"):
+        entities.append(WifiMonitorSwitch(coordinator, router_device))
+    if experimental.get("pciComplianceMode", {}).get("support"):
+        entities.append(PciComplianceModeSwitch(coordinator, router_device))
 
     # Add Bluetooth switch if the API responded
     if coordinator.data.get("bluetooth"):
@@ -438,3 +446,95 @@ class BluetoothSwitch(_SupportSwitch):
 
     async def _set_enabled(self, enable: bool) -> bool:
         return await self.coordinator.api.set_bluetooth_enabled(enable)
+
+
+class CellularTxBoostSwitch(_SupportSwitch):
+    """Switch to enable/disable cellular TX boost (adapter-only)."""
+
+    _attr_name = "Cellular TX Boost"
+    _attr_icon = "mdi:antenna"
+
+    def __init__(self, coordinator, device_info: DeviceInfo) -> None:
+        super().__init__(coordinator, device_info)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_cellular_tx_boost"
+
+    def _state_from_coordinator(self) -> bool | None:
+        return self.coordinator.data.get("experimental", {}).get("cellularTXBoost", {}).get("enable")
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success and (
+            "cellularTXBoost" in self.coordinator.data.get("experimental", {})
+        )
+
+    async def _set_enabled(self, enable: bool) -> bool:
+        return await self.coordinator.api.set_cellular_tx_boost_enabled(enable)
+
+
+class BreakoutManagementSwitch(_SupportSwitch):
+    """Switch to enable/disable breakout management (adapter-only)."""
+
+    _attr_name = "Breakout Management"
+    _attr_icon = "mdi:call-split"
+
+    def __init__(self, coordinator, device_info: DeviceInfo) -> None:
+        super().__init__(coordinator, device_info)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_breakout_management"
+
+    def _state_from_coordinator(self) -> bool | None:
+        return self.coordinator.data.get("experimental", {}).get("breakoutManagement", {}).get("enable")
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success and (
+            self.coordinator.data.get("experimental", {}).get("breakoutManagement", {}).get("support", False)
+        )
+
+    async def _set_enabled(self, enable: bool) -> bool:
+        return await self.coordinator.api.set_breakout_management_enabled(enable)
+
+
+class WifiMonitorSwitch(_SupportSwitch):
+    """Switch to enable/disable Wi-Fi monitor mode (adapter-only)."""
+
+    _attr_name = "Wi-Fi Monitor"
+    _attr_icon = "mdi:wifi-alert"
+
+    def __init__(self, coordinator, device_info: DeviceInfo) -> None:
+        super().__init__(coordinator, device_info)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_wifi_monitor"
+
+    def _state_from_coordinator(self) -> bool | None:
+        return self.coordinator.data.get("experimental", {}).get("wifiMonitor", {}).get("enable")
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success and (
+            self.coordinator.data.get("experimental", {}).get("wifiMonitor", {}).get("support", False)
+        )
+
+    async def _set_enabled(self, enable: bool) -> bool:
+        return await self.coordinator.api.set_wifi_monitor_enabled(enable)
+
+
+class PciComplianceModeSwitch(_SupportSwitch):
+    """Switch to enable/disable PCI compliance mode (adapter-only)."""
+
+    _attr_name = "PCI Compliance Mode"
+    _attr_icon = "mdi:shield-lock"
+
+    def __init__(self, coordinator, device_info: DeviceInfo) -> None:
+        super().__init__(coordinator, device_info)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_pci_compliance_mode"
+
+    def _state_from_coordinator(self) -> bool | None:
+        return self.coordinator.data.get("experimental", {}).get("pciComplianceMode", {}).get("enable")
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success and (
+            self.coordinator.data.get("experimental", {}).get("pciComplianceMode", {}).get("support", False)
+        )
+
+    async def _set_enabled(self, enable: bool) -> bool:
+        return await self.coordinator.api.set_pci_compliance_mode_enabled(enable)

@@ -281,6 +281,141 @@ SENSOR_TYPES: tuple[PeplinkSensorEntityDescription, ...] = (
         value_fn=lambda x: x.get('altitude'),
         icon="mdi:arrow-up-bold",
     ),
+    PeplinkSensorEntityDescription(
+        key="gps_pdop",
+        translation_key=None,
+        name="GPS Accuracy (PDOP)",
+        native_unit_of_measurement=None,
+        device_class=None,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda x: x.get('pdop'),
+        icon="mdi:crosshairs-gps",
+    ),
+    PeplinkSensorEntityDescription(
+        key="gps_fix_age",
+        translation_key=None,
+        name="GPS Fix Age",
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda x: x.get('timeElapsed'),
+        icon="mdi:timer-outline",
+    ),
+)
+
+
+def _cellular_primary_signal(cellular: dict) -> dict:
+    """Extract primary band signal dict from the cellular sub-object."""
+    try:
+        return cellular.get("rat", [{}])[0].get("band", [{}])[0].get("signal", {})
+    except (IndexError, TypeError):
+        return {}
+
+
+def _cellular_primary_band_name(cellular: dict) -> str | None:
+    """Extract primary band display name from the cellular sub-object."""
+    try:
+        return cellular.get("rat", [{}])[0].get("band", [{}])[0].get("name")
+    except (IndexError, TypeError):
+        return None
+
+
+def _cellular_active_sim_slot(cellular: dict) -> str | None:
+    """Return the active SIM slot key ('1', '2', ...) or None."""
+    sim = cellular.get("sim", {})
+    for key, val in sim.items():
+        if key != "order" and isinstance(val, dict) and val.get("active"):
+            return key
+    return None
+
+
+def _cellular_active_apn(cellular: dict) -> str | None:
+    """Return the APN configured on the active SIM slot."""
+    slot = _cellular_active_sim_slot(cellular)
+    if slot:
+        return cellular.get("sim", {}).get(slot, {}).get("apn")
+    return None
+
+
+CELLULAR_SENSOR_TYPES: tuple[PeplinkSensorEntityDescription, ...] = (
+    PeplinkSensorEntityDescription(
+        key="cellular_network",
+        name="Network Type",
+        icon="mdi:signal-5g",
+        value_fn=lambda c: c.get("network"),
+    ),
+    PeplinkSensorEntityDescription(
+        key="cellular_technology",
+        name="Data Technology",
+        icon="mdi:transmission-tower",
+        value_fn=lambda c: c.get("dataTechnology"),
+    ),
+    PeplinkSensorEntityDescription(
+        key="cellular_carrier",
+        name="Carrier",
+        icon="mdi:sim",
+        value_fn=lambda c: c.get("carrier", {}).get("name"),
+    ),
+    PeplinkSensorEntityDescription(
+        key="cellular_signal_level",
+        name="Signal Level",
+        icon="mdi:signal",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda c: c.get("signalLevel"),
+    ),
+    PeplinkSensorEntityDescription(
+        key="cellular_sinr",
+        name="SINR",
+        icon="mdi:sine-wave",
+        native_unit_of_measurement="dB",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda c: _cellular_primary_signal(c).get("sinr"),
+    ),
+    PeplinkSensorEntityDescription(
+        key="cellular_rsrp",
+        name="RSRP",
+        native_unit_of_measurement="dBm",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda c: _cellular_primary_signal(c).get("rsrp"),
+    ),
+    PeplinkSensorEntityDescription(
+        key="cellular_rsrq",
+        name="RSRQ",
+        icon="mdi:signal-cellular-outline",
+        native_unit_of_measurement="dB",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda c: _cellular_primary_signal(c).get("rsrq"),
+    ),
+    PeplinkSensorEntityDescription(
+        key="cellular_primary_band",
+        name="Primary Band",
+        icon="mdi:radio-tower",
+        value_fn=_cellular_primary_band_name,
+    ),
+    PeplinkSensorEntityDescription(
+        key="cellular_active_sim",
+        name="Active SIM Slot",
+        icon="mdi:sim",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_cellular_active_sim_slot,
+    ),
+    PeplinkSensorEntityDescription(
+        key="cellular_apn",
+        name="APN",
+        icon="mdi:web",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_cellular_active_apn,
+    ),
+    PeplinkSensorEntityDescription(
+        key="cellular_modem_model",
+        name="Modem Model",
+        icon="mdi:chip",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: c.get("model"),
+    ),
 )
 
 
@@ -618,7 +753,7 @@ async def async_setup_entry(
         location_data = location_info.get("location", {})
         if location_data:
             for description in SENSOR_TYPES:
-                if description.key in ["heading", "speed", "altitude"]:
+                if description.key in ["heading", "speed", "altitude", "gps_pdop", "gps_fix_age"]:
                     entities.append(
                         PeplinkSensor(
                             coordinator=coordinator,
@@ -626,11 +761,39 @@ async def async_setup_entry(
                             sensor_data=location_data,
                         )
                     )
-            _LOGGER.debug("Added GPS sensors for heading, speed, and altitude")
+            _LOGGER.debug("Added GPS sensors for heading, speed, altitude, pdop, and fix age")
         else:
             _LOGGER.debug("Router has GPS capability but no valid location data")
     else:
         _LOGGER.debug("Router does not have GPS capability - skipping GPS sensors")
+
+    # Add cellular WAN sensors for any WAN connection with a cellular sub-object
+    for wan_connection in wan_connections:
+        wan_id = str(wan_connection.get("id", ""))
+        if not wan_id:
+            continue
+        cellular = wan_connection.get("cellular")
+        if not cellular:
+            continue
+
+        wan_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{coordinator.config_entry.entry_id}_wan{wan_id}")},
+            manufacturer="Peplink",
+            model="WAN Connection",
+            name=f"{coordinator.device_name or 'Peplink'} WAN{wan_id}",
+            via_device=(DOMAIN, coordinator.config_entry.entry_id),
+        )
+        for description in CELLULAR_SENSOR_TYPES:
+            entities.append(
+                CellularWANSensor(
+                    coordinator=coordinator,
+                    description=description,
+                    wan_id=wan_id,
+                    device_info=wan_device_info,
+                )
+            )
+        entities.append(CellularSecondaryBandsSensor(coordinator, wan_id, wan_device_info))
+        _LOGGER.debug("Added cellular sensors for WAN %s", wan_id)
 
     # Add health check reliability sensors
     wan_health_check = coordinator.data.get("wan_health_check", {})
@@ -743,7 +906,7 @@ class PeplinkSensor(CoordinatorEntity, SensorEntity):
                 self._sensor_data_id = None
         elif description.key.startswith("device_"):
             self._sensor_data_key = "device_info"
-        elif description.key in ["heading", "speed", "altitude"]:
+        elif description.key in ["heading", "speed", "altitude", "gps_pdop", "gps_fix_age"]:
             self._sensor_data_key = "location_info"
             
         # Keep a reference to the initial data as fallback
@@ -782,7 +945,7 @@ class PeplinkSensor(CoordinatorEntity, SensorEntity):
         
         if self.coordinator.data:
             # Handle location data differently
-            if self.entity_description.key in ["heading", "speed", "altitude"]:
+            if self.entity_description.key in ["heading", "speed", "altitude", "gps_pdop", "gps_fix_age"]:
                 location_data = self.coordinator.data.get("location_info", {}).get("location", {})
                 if location_data and self.entity_description.value_fn:
                     value = self.entity_description.value_fn(location_data)
@@ -996,6 +1159,92 @@ class PeplinkWANSensor(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return entity specific state attributes."""
         return self._extra_attrs
+
+
+class CellularSecondaryBandsSensor(CoordinatorEntity, SensorEntity):
+    """Sensor reporting secondary CA band count; band details in extra_state_attributes."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Secondary CA Bands"
+    _attr_icon = "mdi:layers-plus"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: PeplinkDataUpdateCoordinator, wan_id: str, device_info: DeviceInfo) -> None:
+        super().__init__(coordinator)
+        self._wan_id = wan_id
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_wan{wan_id}_cellular_secondary_bands"
+        self._attr_device_info = device_info
+
+    def _cellular_data(self) -> dict:
+        for conn in self.coordinator.data.get("wan_status", {}).get("connection", []):
+            if str(conn.get("id", "")) == self._wan_id:
+                return conn.get("cellular", {})
+        return {}
+
+    def _secondary_bands(self) -> list[dict]:
+        cellular = self._cellular_data()
+        try:
+            return cellular.get("rat", [{}])[0].get("band", [])[1:]
+        except (IndexError, TypeError):
+            return []
+
+    @property
+    def native_value(self) -> int:
+        return len(self._secondary_bands())
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        attrs: dict = {}
+        for i, band in enumerate(self._secondary_bands(), 1):
+            p = f"band_{i}"
+            attrs[f"{p}_name"] = band.get("name")
+            attrs[f"{p}_channel_width"] = band.get("channelWidth")
+            attrs[f"{p}_channel"] = band.get("channel")
+            attrs[f"{p}_pci"] = band.get("pci")
+        return attrs
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success and bool(self._cellular_data())
+
+
+class CellularWANSensor(CoordinatorEntity, SensorEntity):
+    """Sensor for cellular-specific WAN data (signal quality, carrier, technology)."""
+
+    entity_description: PeplinkSensorEntityDescription
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: PeplinkDataUpdateCoordinator,
+        description: PeplinkSensorEntityDescription,
+        wan_id: str,
+        device_info: DeviceInfo,
+    ) -> None:
+        super().__init__(coordinator)
+        self.entity_description = description
+        self._wan_id = wan_id
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_wan{wan_id}_{description.key}"
+        self._attr_device_info = device_info
+        if description.icon:
+            self._attr_icon = description.icon
+
+    def _cellular_data(self) -> dict:
+        for conn in self.coordinator.data.get("wan_status", {}).get("connection", []):
+            if str(conn.get("id", "")) == self._wan_id:
+                return conn.get("cellular", {})
+        return {}
+
+    @property
+    def native_value(self) -> StateType:
+        cellular = self._cellular_data()
+        if cellular and self.entity_description.value_fn:
+            return self.entity_description.value_fn(cellular)
+        return None
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success and bool(self._cellular_data())
 
 
 class PeplinkPepVPNProfileSensor(CoordinatorEntity, SensorEntity):
