@@ -19,7 +19,7 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.config_entries import ConfigEntry
 
 from . import PeplinkDataUpdateCoordinator
-from .device_helpers import ensure_device, via_kwargs
+from .device_helpers import via_router
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -52,7 +52,7 @@ async def async_setup_entry(
             manufacturer="Peplink",
             model="WAN Connection",
             name=f"{coordinator.device_name or 'Peplink'} WAN{wan_id}",
-            **via_kwargs(coordinator.hass, coordinator.config_entry.entry_id),
+            **via_router(coordinator),
         )
         entities.append(PeplinkWANSwitch(
             coordinator=coordinator,
@@ -98,7 +98,7 @@ async def async_setup_entry(
             manufacturer="Peplink",
             model="WAN Connection",
             name=f"{coordinator.device_name or 'Peplink'} WAN{wan_id}",
-            **via_kwargs(coordinator.hass, coordinator.config_entry.entry_id),
+            **via_router(coordinator),
         )
         entities.append(WanHCFailureSimSwitch(coordinator, wan_id, wan_name, device_info))
 

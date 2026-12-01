@@ -17,19 +17,31 @@ SUPPORTS_VIA_DEVICE_ID: bool = (
 )
 
 
-def via_kwargs(hass: HomeAssistant, parent_identifier: str) -> dict[str, Any]:
+def via_kwargs(
+    hass: HomeAssistant, config_entry_id: str, parent_identifier: str
+) -> dict[str, Any]:
     """Return the DeviceInfo kwargs that link a device to its parent.
 
     ``parent_identifier`` is the second element of the parent's
     ``(DOMAIN, identifier)`` device identifier. The parent must already be
-    registered when the core accepts ``via_device_id``.
+    registered, by ``config_entry_id``, when the core accepts ``via_device_id``.
     """
     if not SUPPORTS_VIA_DEVICE_ID:
         return {"via_device": (DOMAIN, parent_identifier)}
-    parent = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, parent_identifier)})
+    # Identifiers are only unique per config entry, so look the parent up within
+    # this entry (async_get_device is deprecated for that reason).
+    parent = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, parent_identifier), config_entry_id
+    )
     if parent is None:
         return {}
     return {"via_device_id": parent.id}
+
+
+def via_router(coordinator: Any) -> dict[str, Any]:
+    """Return the DeviceInfo kwargs that link a device to the router device."""
+    entry_id = coordinator.config_entry.entry_id
+    return via_kwargs(coordinator.hass, entry_id, entry_id)
 
 
 def ensure_device(
@@ -46,7 +58,7 @@ def ensure_device(
     """
     kwargs: dict[str, Any] = dict(fields)
     if parent_identifier is not None:
-        kwargs.update(via_kwargs(hass, parent_identifier))
+        kwargs.update(via_kwargs(hass, config_entry_id, parent_identifier))
     dr.async_get(hass).async_get_or_create(
         config_entry_id=config_entry_id,
         identifiers={(DOMAIN, identifier)},
