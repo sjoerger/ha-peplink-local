@@ -62,6 +62,7 @@ This custom integration allows you to monitor and track your Peplink router from
   - This fork differs from the [original integration](https://github.com/weirded/ha-peplink-local) in that clients are detected as home/not_home in Home Assistant
   - Trackers are created only for clients that are online. Clients are matched by MAC address, so a device that rotates its MAC (common on Apple Watch and iPhone) appears as a new tracker the next time it connects
   - A client that goes offline while Home Assistant is running shows as `not_home`; its tracker is removed on the next restart or integration reload and re-created when the client is online again. Trackers you disabled yourself are kept
+  - Client trackers are enabled by default (Home Assistant 2026.11 disables scanner entities by default; the integration overrides that)
   - New devices are automatically detected during polling without requiring a restart
   - **Wi-Fi clients** appear under their associated SSID device with additional attributes: RSSI, frequency, Wi-Fi mode, Wi-Fi generation, and SSID name
   - **Ethernet clients** appear under the main router device
@@ -97,6 +98,7 @@ This custom integration allows you to monitor and track your Peplink router from
 - The router must be accessible on your local network
 - Valid admin credentials for your Peplink router
 - Peplink firmware version 8.1.1 or higher
+- Home Assistant 2026.6.3 or newer (see `hacs.json`). Device links use `via_device_id` where Home Assistant supports it and fall back to the older `via_device` otherwise
 
 ## Installation
 
@@ -135,10 +137,13 @@ The GPS tracking features are automatically enabled when your Peplink router has
 - **Device Tracker**: The router's GPS location will appear on your Home Assistant map and can be used with zones
 - **Sensors**: Speed, altitude and heading sensors provide additional data about the router's movement and orientation
 - **Accuracy**: GPS accuracy is calculated based on horizontal dilution of precision (HDOP) when available
+- **PDOP and Fix Age**: diagnostic sensors reporting position dilution of precision and the age of the last fix
 
 ## Peplink 5G Adapter
 
 Cellular sensors appear on any WAN connection that reports cellular data, so they work both on a router with a Synergy-attached 5G Adapter and when the integration is pointed directly at the adapter. The adapter-only switches require connecting to the adapter itself. See [API_CELLULAR_ADAPTER.md](API_CELLULAR_ADAPTER.md) for the adapter API details.
+
+**GPS from a Synergy-attached adapter:** a router without its own GPS receiver (for example a B One) can show the adapter's position by using Peplink's GPS Forwarding on the adapter and the GPS Receiver on the router. The router's receiver only accepts data from the addresses in its allowed-sender list. A carrier-assigned adapter address changes, so a fixed entry stops working; `0.0.0.0/0` works but lets any sender feed the router a location, so make sure the receiver port is not reachable from your WAN side. The router then exposes the GPS Location device tracker and the speed, altitude and heading sensors as usual.
 
 ## Contributing
 
