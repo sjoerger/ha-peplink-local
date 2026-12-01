@@ -91,15 +91,23 @@ async def async_setup_entry(
     # older versions; a client's tracker is re-created when it is online again.
     # The GPS tracker and entries the user disabled are left alone.
     keep_uids = {e.unique_id for e in initial if e.unique_id}
+    removed = 0
+    kept_stale: list[str] = []
     for e in list(er.async_entries_for_config_entry(entity_reg, entry.entry_id)):
         if e.domain != "device_tracker" or e.unique_id == gps_uid:
             continue
-        if e.disabled_by == er.RegistryEntryDisabler.USER:
-            continue
         if e.unique_id in keep_uids:
+            continue
+        if e.disabled_by == er.RegistryEntryDisabler.USER:
+            kept_stale.append(f"{e.entity_id} (disabled by user)")
             continue
         _LOGGER.debug("Pruning offline/stale device tracker: %s", e.entity_id)
         entity_reg.async_remove(e.entity_id)
+        removed += 1
+    _LOGGER.info(
+        "Device tracker prune: %d online trackers, %d stale entries removed, %d kept (%s)",
+        len(keep_uids), removed, len(kept_stale), ", ".join(kept_stale) or "none",
+    )
 
     if initial:
         async_add_entities(initial)
