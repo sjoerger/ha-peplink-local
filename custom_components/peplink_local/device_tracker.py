@@ -197,6 +197,9 @@ class PeplinkClientTracker(CoordinatorEntity, ScannerEntity):
     """
 
     _attr_has_entity_name = True
+    # ScannerEntity is disabled by default since Home Assistant 2026.11; these
+    # trackers are only created for clients that are online, so keep them enabled.
+    _attr_entity_registry_enabled_default = True
 
     def __init__(
         self,
@@ -209,7 +212,6 @@ class PeplinkClientTracker(CoordinatorEntity, ScannerEntity):
         super().__init__(coordinator)
         self._config_entry_id = config_entry_id
         self._client_name = client_name
-        self._attr_unique_id = f"{coordinator.host}_client_{client_name}"
         self._attr_name = client_name
         self._current_mac: Optional[str] = initial_mac
         self._is_connected = False
@@ -302,6 +304,9 @@ class PeplinkWifiClientTracker(CoordinatorEntity, ScannerEntity):
     """
 
     _attr_has_entity_name = True
+    # ScannerEntity is disabled by default since Home Assistant 2026.11; these
+    # trackers are only created for clients that are online, so keep them enabled.
+    _attr_entity_registry_enabled_default = True
 
     def __init__(
         self,
@@ -313,7 +318,6 @@ class PeplinkWifiClientTracker(CoordinatorEntity, ScannerEntity):
         super().__init__(coordinator)
         self._config_entry_id = config_entry_id
         self._client_name = client_name
-        self._attr_unique_id = f"{coordinator.host}_wifi_client_{client_name}"
         self._attr_name = client_name
         self._current_mac: Optional[str] = initial_mac
         self._last_vap_id: Optional[str] = None

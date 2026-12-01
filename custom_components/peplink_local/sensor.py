@@ -40,6 +40,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.config_entries import ConfigEntry
 
 from . import PeplinkDataUpdateCoordinator
+from .device_helpers import ensure_device, via_kwargs
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -526,7 +527,7 @@ async def async_setup_entry(
             manufacturer="Peplink",
             model="WAN Connection",
             name=f"{coordinator.device_name or 'Peplink'} WAN{wan_id}",
-            via_device=(DOMAIN, coordinator.config_entry.entry_id),
+            **via_kwargs(coordinator.hass, coordinator.config_entry.entry_id),
         )
 
         # Traffic rate sensors — initial_data is empty when WAN is not yet active;
@@ -651,12 +652,21 @@ async def async_setup_entry(
                 else f"{coordinator.config_entry.entry_id}_pepvpn_profile_{pid}"
             )
             _pepvpn_parent_device_ids[pid] = parent_id
+            ensure_device(
+                hass,
+                coordinator.config_entry.entry_id,
+                parent_id,
+                coordinator.config_entry.entry_id,
+                manufacturer="Peplink",
+                model="SpeedFusion Connect" if is_sfc else "SpeedFusion VPN Profile",
+                name=f"{device_name_prefix} SpeedFusion Connect" if is_sfc else f"{device_name_prefix} VPN Profile {pid}",
+            )
             _pepvpn_parent_devices[pid] = DeviceInfo(
                 identifiers={(DOMAIN, parent_id)},
                 manufacturer="Peplink",
                 model="SpeedFusion Connect" if is_sfc else "SpeedFusion VPN Profile",
                 name=f"{device_name_prefix} SpeedFusion Connect" if is_sfc else f"{device_name_prefix} VPN Profile {pid}",
-                via_device=(DOMAIN, coordinator.config_entry.entry_id),
+                **via_kwargs(coordinator.hass, coordinator.config_entry.entry_id),
             )
 
     for peer in pepvpn_peers:
@@ -670,7 +680,7 @@ async def async_setup_entry(
             manufacturer="Peplink",
             model="SpeedFusion Connect Peer",
             name=f"{device_name_prefix} {peer_name}",
-            via_device=(DOMAIN, _pepvpn_parent_device_ids[profile_id]) if parent_device else (DOMAIN, coordinator.config_entry.entry_id),
+            **via_kwargs(hass, _pepvpn_parent_device_ids[profile_id] if parent_device else coordinator.config_entry.entry_id),
         )
 
         for key, name, icon in [
@@ -781,7 +791,7 @@ async def async_setup_entry(
             manufacturer="Peplink",
             model="WAN Connection",
             name=f"{coordinator.device_name or 'Peplink'} WAN{wan_id}",
-            via_device=(DOMAIN, coordinator.config_entry.entry_id),
+            **via_kwargs(coordinator.hass, coordinator.config_entry.entry_id),
         )
         for description in CELLULAR_SENSOR_TYPES:
             entities.append(
@@ -804,7 +814,7 @@ async def async_setup_entry(
             manufacturer="Peplink",
             model="WAN Connection",
             name=f"{coordinator.device_name or 'Peplink'} WAN{wan_id}",
-            via_device=(DOMAIN, coordinator.config_entry.entry_id),
+            **via_kwargs(coordinator.hass, coordinator.config_entry.entry_id),
         )
         entities.append(WanHealthCheckReliabilitySensor(coordinator, wan_id, wan_name, device_info))
 
@@ -818,7 +828,7 @@ async def async_setup_entry(
             manufacturer="Peplink",
             model="Wi-Fi SSID",
             name=f"{device_name_prefix} {ssid}",
-            via_device=(DOMAIN, coordinator.config_entry.entry_id),
+            **via_kwargs(coordinator.hass, coordinator.config_entry.entry_id),
         )
         entities.extend([
             VapClientCountSensor(coordinator, vap_id, vap_device),
@@ -863,7 +873,7 @@ async def async_setup_entry(
             manufacturer="Peplink",
             model="SpeedFusion Connect",
             name=f"{device_name_prefix} SpeedFusion Connect",
-            via_device=(DOMAIN, coordinator.config_entry.entry_id),
+            **via_kwargs(coordinator.hass, coordinator.config_entry.entry_id),
         )
         entities.extend([
             SfcDataAllowanceSensor(coordinator, sfc_device),

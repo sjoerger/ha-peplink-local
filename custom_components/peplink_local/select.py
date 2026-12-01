@@ -11,6 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import PeplinkDataUpdateCoordinator
+from .device_helpers import ensure_device, via_kwargs
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,7 +74,7 @@ class WanPrioritySelect(CoordinatorEntity, SelectEntity):
             name=f"{coordinator.device_name or 'Peplink'} WAN{wan_id}",
             manufacturer="Peplink",
             model="WAN Connection",
-            via_device=(DOMAIN, coordinator.config_entry.entry_id),
+            **via_kwargs(coordinator.hass, coordinator.config_entry.entry_id),
         )
 
     def _wan_data(self) -> dict[str, Any]:
