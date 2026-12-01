@@ -15,14 +15,16 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-# Peplink priority levels: 1–3 are active priorities, 0 means the WAN is
-# excluded from routing (shown as "Disabled" in the router UI).
-PRIORITY_OPTIONS = ["Priority 1 (Highest)", "Priority 2", "Priority 3", "Disabled"]
+# Peplink priority levels: 1–4 are active priorities (4 is seen on WANs such
+# as a Synergy-attached device), 0 means the WAN is excluded from routing
+# (shown as "Disabled" in the router UI).
+PRIORITY_OPTIONS = ["Priority 1 (Highest)", "Priority 2", "Priority 3", "Priority 4", "Disabled"]
 
 _OPTION_TO_API: dict[str, int] = {
     "Priority 1 (Highest)": 1,
     "Priority 2": 2,
     "Priority 3": 3,
+    "Priority 4": 4,
     "Disabled": 0,
 }
 _API_TO_OPTION: dict[int, str] = {v: k for k, v in _OPTION_TO_API.items()}
@@ -87,8 +89,8 @@ class WanPrioritySelect(CoordinatorEntity, SelectEntity):
             return "Disabled"
         option = _API_TO_OPTION.get(priority)
         if option is None:
-            _LOGGER.warning("WAN %s has unrecognised priority value %r; defaulting to Priority 1", self._wan_id, priority)
-            return "Priority 1 (Highest)"
+            _LOGGER.warning("WAN %s has unrecognised priority value %r; reporting state as unknown", self._wan_id, priority)
+            return None
         return option
 
     @property
