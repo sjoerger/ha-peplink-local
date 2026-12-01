@@ -34,6 +34,13 @@ This custom integration allows you to monitor and track your Peplink router from
   - Speed Sensor (meters per second)
   - Altitude Sensor (meters)
   - Heading Sensor (degrees)
+  - GPS Accuracy (PDOP) and GPS Fix Age sensors (diagnostic)
+- **Cellular WAN** (any WAN with cellular data, including a Peplink 5G Adapter attached via Synergy):
+  - Network Type, Data Technology, Carrier, Primary Band
+  - Signal Level, SINR (dB), RSRP (dBm), RSRQ (dB)
+  - Secondary CA Bands count (band details as attributes)
+  - Roaming and Carrier Aggregation binary sensors
+  - Active SIM Slot, APN and Modem Model (diagnostic)
 - **Wi-Fi AP** (for routers with a built-in AP):
   - AP Enabled binary sensor on the main router device
   - Per-band sensors on the main router device (one set per band: 2.4 GHz / 5 GHz / 6 GHz):
@@ -72,13 +79,14 @@ This custom integration allows you to monitor and track your Peplink router from
   - Virtual "SpeedFusion Connect" parent device groups all SFC peers under the router
 - **WAN Interface Controls**:
   - Each WAN interface has a switch to enable/disable the connection
-  - Each WAN interface has a priority select: Priority 1 (Highest), Priority 2, Priority 3, Priority 4, or Disabled — controls routing/failover order
+  - Each WAN interface has a priority select: Priority 1 (Highest), Priority 2, Priority 3, Priority 4, or Disabled — controls routing/failover order. Priority 4 is used by Synergy-attached WANs
 - **Router Support Controls** (diagnostic switches, shown only when supported by firmware):
   - Watchdog — enable/disable the router watchdog
   - DPI Support — enable/disable the Deep Packet Inspection engine
   - Wi-Fi BSSID Steering — enable/disable BSSID steering for seamless roaming
   - Starlink gRPC Proxy — enable/disable the Starlink gRPC API proxy
   - Bluetooth — enable/disable Bluetooth
+  - **5G Adapter only** (shown when the adapter reports support): Cellular TX Boost, Breakout Management, Wi-Fi Monitor, PCI Compliance Mode
 - **Port Link Status** (diagnostic binary sensors, one per physical port):
   - LAN port link sensors — shows connected/disconnected per LAN port; uses the port's custom label if set on the router
   - WAN port link sensors — shows physical cable link state, separate from WAN connection/internet status
@@ -127,6 +135,10 @@ The GPS tracking features are automatically enabled when your Peplink router has
 - **Device Tracker**: The router's GPS location will appear on your Home Assistant map and can be used with zones
 - **Sensors**: Speed, altitude and heading sensors provide additional data about the router's movement and orientation
 - **Accuracy**: GPS accuracy is calculated based on horizontal dilution of precision (HDOP) when available
+
+## Peplink 5G Adapter
+
+Cellular sensors appear on any WAN connection that reports cellular data, so they work both on a router with a Synergy-attached 5G Adapter and when the integration is pointed directly at the adapter. The adapter-only switches require connecting to the adapter itself. See [API_CELLULAR_ADAPTER.md](API_CELLULAR_ADAPTER.md) for the adapter API details.
 
 ## Contributing
 
